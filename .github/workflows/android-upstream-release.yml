@@ -87,6 +87,7 @@ jobs:
           FILES_TO_PRESERVE=(
             ".github/workflows/android-release-publish.yml"
             ".github/workflows/android-upstream-release.yml"
+            "app/src/main/kotlin/org/koitharu/kotatsu/reader/data/erase/HiddenImagesDatabase.kt"
             "app/src/main/res/values/constants.xml"
             "keystore.b64"
           )

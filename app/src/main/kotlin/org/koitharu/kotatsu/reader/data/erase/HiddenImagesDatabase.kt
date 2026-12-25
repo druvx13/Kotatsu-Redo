@@ -1,7 +1,6 @@
 package org.koitharu.kotatsu.reader.data.erase
 
 import android.content.Context
-import androidx.room.AutoMigration
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
@@ -15,7 +14,7 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
-import androidx.room.migration.AutoMigrationSpec
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import dagger.Module
 import dagger.Provides
@@ -192,14 +191,6 @@ abstract class HiddenImagesDao {
 @Database(
 	entities = [HiddenImageEntity::class, HiddenPageEntity::class, PageScanEntity::class],
 	version = 7,
-	autoMigrations = [
-		AutoMigration(from = 1, to = 2),
-		AutoMigration(from = 2, to = 3),
-		AutoMigration(from = 3, to = 4),
-		AutoMigration(from = 4, to = 5, spec = ForgetUnreliableMatches::class),
-		AutoMigration(from = 5, to = 6),
-		AutoMigration(from = 6, to = 7),
-	],
 )
 abstract class HiddenImagesDatabase : RoomDatabase() {
 	abstract fun getDao(): HiddenImagesDao
@@ -210,14 +201,45 @@ abstract class HiddenImagesDatabase : RoomDatabase() {
  * pages hidden whole, and strips removed from their neighbours. All of that is worked out from the images the
  * reader erased, which stay, so it is dropped and found again by a matcher that gets it right.
  */
-class ForgetUnreliableMatches : AutoMigrationSpec {
-
-	override fun onPostMigrate(db: SupportSQLiteDatabase) {
-		db.execSQL("DELETE FROM hidden_pages")
-		db.execSQL("DELETE FROM hidden_images WHERE parent_id IS NOT NULL")
-		db.execSQL("DELETE FROM page_scans")
-	}
-}
+val HIDDEN_IMAGES_MIGRATIONS = arrayOf(
+	object : Migration(1, 2) {
+		override fun migrate(db: SupportSQLiteDatabase) {
+			db.execSQL("ALTER TABLE hidden_images ADD COLUMN signature BLOB")
+		}
+	},
+	object : Migration(2, 3) {
+		override fun migrate(db: SupportSQLiteDatabase) {
+			db.execSQL("ALTER TABLE hidden_images ADD COLUMN page_id INTEGER")
+			db.execSQL("ALTER TABLE hidden_images ADD COLUMN y_start REAL")
+		}
+	},
+	object : Migration(3, 4) {
+		override fun migrate(db: SupportSQLiteDatabase) {
+			db.execSQL("ALTER TABLE hidden_images ADD COLUMN pad_top REAL")
+			db.execSQL("ALTER TABLE hidden_images ADD COLUMN pad_bottom REAL")
+		}
+	},
+	object : Migration(4, 5) {
+		override fun migrate(db: SupportSQLiteDatabase) {
+			db.execSQL("ALTER TABLE hidden_images ADD COLUMN parent_id INTEGER")
+			db.execSQL("ALTER TABLE hidden_images ADD COLUMN removes_rows INTEGER")
+			db.execSQL("DELETE FROM hidden_pages")
+			db.execSQL("DELETE FROM hidden_images WHERE parent_id IS NOT NULL")
+			db.execSQL("DELETE FROM page_scans")
+		}
+	},
+	object : Migration(5, 6) {
+		override fun migrate(db: SupportSQLiteDatabase) {
+			db.execSQL("ALTER TABLE hidden_images ADD COLUMN colour BLOB")
+		}
+	},
+	object : Migration(6, 7) {
+		override fun migrate(db: SupportSQLiteDatabase) {
+			db.execSQL("ALTER TABLE hidden_images ADD COLUMN keypoints BLOB")
+			db.execSQL("ALTER TABLE page_scans ADD COLUMN matcher_version INTEGER NOT NULL DEFAULT 0")
+		}
+	},
+)
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -227,5 +249,6 @@ object HiddenImagesModule {
 	@Singleton
 	fun provideHiddenImagesDatabase(@ApplicationContext context: Context): HiddenImagesDatabase = Room
 		.databaseBuilder(context, HiddenImagesDatabase::class.java, "kotatsu-hidden-images-db")
+		.addMigrations(*HIDDEN_IMAGES_MIGRATIONS)
 		.build()
 }
